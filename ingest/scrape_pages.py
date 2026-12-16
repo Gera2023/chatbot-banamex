@@ -22,7 +22,7 @@ from pathlib import Path
 from urllib import robotparser
 
 import requests
-from bs4 import BeautifulSoup, NavigableString, Tag
+from bs4 import BeautifulSoup, Comment, NavigableString, Tag
 
 from ingest.config import CUENTAS, DIR_PROCESADOS
 
@@ -69,7 +69,8 @@ def texto(tag: Tag) -> str:
 
 
 def texto_propio(tag: Tag) -> str:
-    return " ".join(s.strip() for s in tag.children if isinstance(s, NavigableString)).strip()
+    return " ".join(s.strip() for s in tag.children
+                    if isinstance(s, NavigableString) and not isinstance(s, Comment)).strip()
 
 
 def es_hoja(tag: Tag) -> bool:
@@ -184,6 +185,14 @@ def fragmentar(html: str, cuenta: str, url: str) -> tuple[str, list[dict]]:
     soup = BeautifulSoup(html, "html.parser")
     titulo_pagina = soup.title.get_text(strip=True) if soup.title else CUENTAS[cuenta]["nombre"]
     main = soup.find("main") or soup.body or soup
+    # El sitio (AEM) trae cientos de comentarios HTML; si se quedan, cuentan como texto propio
+    # de los contenedores y secciones enteras terminan en una sola línea.
+    for c in main.find_all(string=lambda t: isinstance(t, Comment)):
+        c.extract()
+    # Las preguntas frecuentes viven dentro de un <button> (acordeón): se conserva su texto.
+    for b in main.find_all("button"):
+        if b.find(class_=CLASE_PREGUNTA):
+            b.unwrap()
     for t in main.find_all(QUITAR_TAGS):
         t.decompose()
     for t in main.find_all(class_=QUITAR_CLASES):
@@ -231,6 +240,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--desde-html", type=Path,
                         help="Carpeta con switch.html, micuenta.html y priority.html ya guardados")
+    parser.add_argument("--guardar-html", type=Path,
+                        help="Guarda el HTML descargado en esta carpeta (para revisar o repetir sin red)")
     args = parser.parse_args(argv)
 
     todos = []
@@ -253,6 +264,9 @@ def main(argv: list[str] | None = None) -> int:
             except requests.RequestException as e:
                 print(f"  ! No se pudo descargar {url}: {e}")
                 continue
+            if args.guardar_html:
+                args.guardar_html.mkdir(parents=True, exist_ok=True)
+                (args.guardar_html / f"{cuenta}.html").write_text(html, encoding="utf-8")
         _, frags = fragmentar(html, cuenta, url)
         print(f"  {info['nombre']}: {len(frags)} fragmentos")
         todos += frags

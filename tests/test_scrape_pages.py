@@ -52,3 +52,42 @@ def test_metadatos():
         assert f["cuenta"] == "micuenta"
         assert f["url_origen"].startswith("https://www.banamex.com/")
         assert f["texto"].startswith("MiCuenta Banamex - ")
+
+
+HTML_AEM = """
+<html><body><main>
+<div class="aem-Grid"><!-- body carrusel: distintivo + textos + botones -->
+  <div class="nido"><!-- IMPORTANT: reenviamos item -->
+    <h2 class="bnmx-nido__title">Abre tu cuenta en la sucursal más cercana</h2>
+    <p class="bnmx-contenedor__tab-title">No olvides llevar contigo:</p>
+    <ul><li><p class="item-title">Identificación Oficial vigente (INE).</p><p>Original y vigente.</p></li>
+        <li><p class="item-title">Monto mínimo de apertura: $1,000</p><p>O $0 si recibes tu nómina.</p></li></ul>
+  </div>
+  <div class="cmp-preguntas-frecuentes"><!-- acordeón -->
+    <h4 class="cmp-preguntas-frecuentes__titulo">Preguntas frecuentes</h4>
+    <div class="cmp-preguntas-frecuentes__item">
+      <p class="cmp-preguntas-frecuentes__header"><button class="cmp-preguntas-frecuentes__boton">
+        <span class="cmp-preguntas-frecuentes__pregunta">¿Qué es una cuenta de débito digital?</span><svg></svg></button></p>
+      <div class="cmp-preguntas-frecuentes__panel"><div class="cmp-preguntas-frecuentes__respuesta"><p>Es una cuenta que abres en línea.</p></div></div>
+    </div>
+    <div class="cmp-preguntas-frecuentes__item">
+      <p class="cmp-preguntas-frecuentes__header"><button class="cmp-preguntas-frecuentes__boton">
+        <span class="cmp-preguntas-frecuentes__pregunta">¿Cómo la abro?</span></button></p>
+      <div class="cmp-preguntas-frecuentes__panel"><div class="cmp-preguntas-frecuentes__respuesta">Desde la App con tu INE y CURP.</div></div>
+    </div>
+  </div>
+</div>
+</main></body></html>
+"""
+
+
+def test_comentarios_y_faq_en_boton():
+    _, frags = fragmentar(HTML_AEM, "micuenta", "https://example.com/micuenta")
+    secciones = [(f["seccion"], f.get("subseccion")) for f in frags]
+    assert ("Abre tu cuenta en la sucursal más cercana", None) in secciones
+    faqs = [f for f in frags if f["tipo_contenido"] == "faq"]
+    assert [f["subseccion"] for f in faqs] == ["¿Qué es una cuenta de débito digital?", "¿Cómo la abro?"]
+    assert "Desde la App con tu INE y CURP." in faqs[1]["texto"]
+    req = next(f for f in frags if f["seccion"].startswith("Abre tu cuenta"))
+    assert "Monto mínimo de apertura: $1,000. O $0 si recibes tu nómina." in req["texto"]
+    assert all("reenviamos" not in f["texto"] for f in frags)

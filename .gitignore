@@ -7,3 +7,4 @@ data/processed/*.json
 node_modules/
 .next/
 evals/resultados/
+data/html/
