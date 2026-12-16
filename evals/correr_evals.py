@@ -204,7 +204,7 @@ def guardar_db(corrida: str, resultados: list[dict]) -> None:
             con.execute(
                 "INSERT INTO eval_runs (corrida, versiones, pregunta_id, pregunta, respuesta, contexto, juez, ragas, latencia_ms) "
                 "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
-                (corrida, json.dumps(versiones), r["id"], r["pregunta"], r["respuesta"], r["contexto"],
+                (corrida, json.dumps(versiones), r["id"], r["pregunta"], r["respuesta"], json.dumps(r["contexto"], ensure_ascii=False),
                  json.dumps(r.get("juez"), ensure_ascii=False), json.dumps(r.get("ragas"), ensure_ascii=False),
                  max(r["latencia_ms"])),
             )
@@ -239,15 +239,15 @@ def main() -> None:
     archivo.write_text(json.dumps({"corrida": corrida, "modelo_juez": MODELO_JUEZ, "umbrales": UMBRALES,
                                    "resumen": resumen, "resultados": resultados}, ensure_ascii=False, indent=2),
                        encoding="utf-8")
-    if not args.sin_db:
-        guardar_db(corrida, resultados)
-
     print("\nResultado por métrica:")
     for k, v in resumen["checks"].items():
         print(f"  {'OK ' if v['pasa'] else 'NO '} {k}: {v['valor']}")
     for f in resumen["fallos_ruteo"]:
         print(f"  ! {f}")
     print(f"\n{'APROBADO' if resumen['aprobado'] else 'NO APROBADO'} · detalle en {archivo}")
+    if not args.sin_db:
+        guardar_db(corrida, resultados)
+        print("Guardado en eval_runs.")
 
 
 if __name__ == "__main__":
