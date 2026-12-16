@@ -22,7 +22,7 @@ Chat web (Next.js en Vercel) --> Webhook n8n Cloud --> GPT-5.4 mini (ruteo) / GP
 | Carga a Neon con embeddings (`ingest/load_neon.py`) | Listo |
 | Scraper de las páginas web con chunking por estructura (`ingest/scrape_pages.py`) | Listo, con pruebas |
 | Flujo de n8n | Listo (`n8n/flujo_chat.sdk.ts`), falta conectar credenciales |
-| Chat web en Next.js | Pendiente |
+| Chat web en Next.js | Listo (`web/`), falta desplegar en Vercel |
 | Evals (juez + RAGAS) | Pendiente |
 
 ## Cómo subir los PDFs a Neon
@@ -90,6 +90,19 @@ curl -X POST https://<tu-instancia>.app.n8n.cloud/webhook/chat-banamex \
   -H "Content-Type: application/json" \
   -d '{"session_id":"prueba-1","mensaje":"¿Qué necesito para abrir una cuenta Switch?"}'
 ```
+
+## Chat web (Next.js)
+
+En `web/`: una página con el texto "POC ChatBot" y el chat como popup abajo a la derecha. El navegador llama a `/api/chat`, que reenvía a n8n (la URL del webhook no se expone), limita a 20 mensajes por minuto por IP y oculta el contexto.
+
+```bash
+cd web
+npm install
+cp .env.example .env.local   # pon N8N_WEBHOOK_URL
+npm run dev                  # http://localhost:3000
+```
+
+En Vercel: importa el repo, elige `web` como Root Directory y agrega la variable `N8N_WEBHOOK_URL`.
 
 ## Pruebas
 
