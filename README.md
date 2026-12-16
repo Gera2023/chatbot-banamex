@@ -20,7 +20,7 @@ Chat web (Next.js en Vercel) --> Webhook n8n Cloud --> GPT-5.4 mini (ruteo) / GP
 | Esquema de Neon (`ingest/schema.sql`) | Listo |
 | Extracción de comisiones de PDFs (`ingest/extract_pdfs.py`) | Listo, con pruebas |
 | Carga a Neon con embeddings (`ingest/load_neon.py`) | Listo |
-| Scraper de las páginas web | Pendiente |
+| Scraper de las páginas web con chunking por estructura (`ingest/scrape_pages.py`) | Listo, con pruebas |
 | Flujo de n8n | Pendiente |
 | Chat web en Next.js | Pendiente |
 | Evals (juez + RAGAS) | Pendiente |
@@ -45,7 +45,7 @@ estructurados (tabla `comisiones`) y fragmentos de texto con embeddings (tabla `
    ```bash
    python -m ingest.run_pipeline
    ```
-   Crea las tablas si no existen (incluida la extensión `vector`), extrae las comisiones, genera los
+   Descarga las tres páginas de las cuentas, crea las tablas si no existen (incluida la extensión `vector`), extrae las comisiones, genera los
    embeddings y carga todo. Puedes volver a ejecutarlo cuando cambie un PDF: reemplaza los datos de esa
    fuente sin duplicarlos y reutiliza los embeddings que no cambiaron.
    Para probar sin gastar en OpenAI: `python -m ingest.run_pipeline --sin-embeddings`.
@@ -55,6 +55,17 @@ estructurados (tabla `comisiones`) y fragmentos de texto con embeddings (tabla `
    SELECT concepto, plan, modalidad, monto FROM comisiones
    WHERE cuenta = 'micuenta' AND concepto = 'Administración renta';
    ```
+
+### Scraper de las páginas
+
+`python -m ingest.scrape_pages` descarga las tres páginas (respeta `robots.txt`, que permite las páginas
+pero no los PDFs, y espera 2 s entre peticiones), toma solo `<main>` y lo divide según su estructura:
+una sección por título, un fragmento por pregunta frecuente, contacto y notas legales. Omite botones,
+pestañas y secciones de venta cruzada de otros productos. Resultado: `data/processed/fragmentos_web.json`.
+
+Si el sitio bloquea la descarga automática, guarda cada página desde el navegador como `switch.html`,
+`micuenta.html` y `priority.html` en una carpeta y ejecuta `python -m ingest.scrape_pages --desde-html CARPETA`.
+Para correr el pipeline sin la parte web: `python -m ingest.run_pipeline --sin-web`.
 
 Para revisar la extracción antes de cargar: `python -m ingest.extract_pdfs` genera
 `data/processed/comisiones.json` y `data/processed/fragmentos_pdf.json`.
