@@ -1,0 +1,7 @@
+anthropic==2.22.0
+openai>=1.60
+ragas==0.4.4
+openpyxl>=3.1
+requests>=2.31
+python-dotenv>=1.0
+pydantic>=2.7

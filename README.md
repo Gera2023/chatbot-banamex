@@ -20,10 +20,10 @@ Chat web (Next.js en Vercel) --> Webhook n8n Cloud --> GPT-5.4 mini (ruteo) / GP
 | Esquema de Neon (`ingest/schema.sql`) | Listo |
 | Extracción de comisiones de PDFs (`ingest/extract_pdfs.py`) | Listo, con pruebas |
 | Carga a Neon con embeddings (`ingest/load_neon.py`) | Listo |
-| Scraper de las páginas web | Pendiente |
-| Flujo de n8n | Pendiente |
-| Chat web en Next.js | Pendiente |
-| Evals (juez + RAGAS) | Pendiente |
+| Scraper de las páginas web con chunking por estructura (`ingest/scrape_pages.py`) | Listo, con pruebas |
+| Flujo de n8n | Listo (`n8n/flujo_chat.sdk.ts`), falta conectar credenciales |
+| Chat web en Next.js | Listo (`web/`), falta desplegar en Vercel |
+| Evals (juez + RAGAS) | Listo (`evals/`), falta correrlas contra el flujo real |
 
 ## Cómo subir los PDFs a Neon
 
@@ -45,7 +45,7 @@ estructurados (tabla `comisiones`) y fragmentos de texto con embeddings (tabla `
    ```bash
    python -m ingest.run_pipeline
    ```
-   Crea las tablas si no existen (incluida la extensión `vector`), extrae las comisiones, genera los
+   Descarga las tres páginas de las cuentas, crea las tablas si no existen (incluida la extensión `vector`), extrae las comisiones, genera los
    embeddings y carga todo. Puedes volver a ejecutarlo cuando cambie un PDF: reemplaza los datos de esa
    fuente sin duplicarlos y reutiliza los embeddings que no cambiaron.
    Para probar sin gastar en OpenAI: `python -m ingest.run_pipeline --sin-embeddings`.
@@ -56,8 +56,65 @@ estructurados (tabla `comisiones`) y fragmentos de texto con embeddings (tabla `
    WHERE cuenta = 'micuenta' AND concepto = 'Administración renta';
    ```
 
+### Scraper de las páginas
+
+`python -m ingest.scrape_pages` descarga las tres páginas (respeta `robots.txt`, que permite las páginas
+pero no los PDFs, y espera 2 s entre peticiones), toma solo `<main>` y lo divide según su estructura:
+una sección por título, un fragmento por pregunta frecuente, contacto y notas legales. Omite botones,
+pestañas y secciones de venta cruzada de otros productos. Resultado: `data/processed/fragmentos_web.json`.
+
+Si el sitio bloquea la descarga automática, guarda cada página desde el navegador como `switch.html`,
+`micuenta.html` y `priority.html` en una carpeta y ejecuta `python -m ingest.scrape_pages --desde-html CARPETA`.
+Para correr el pipeline sin la parte web: `python -m ingest.run_pipeline --sin-web`.
+
 Para revisar la extracción antes de cargar: `python -m ingest.extract_pdfs` genera
 `data/processed/comisiones.json` y `data/processed/fragmentos_pdf.json`.
+
+## Flujo de n8n
+
+El flujo vive en n8n Cloud ("Chatbot Banamex - cuentas de débito (POC)"); `n8n/flujo_chat.sdk.ts` es su código fuente (n8n Workflow SDK).
+
+1. Webhook `POST /webhook/chat-banamex` con `{ "session_id": "...", "mensaje": "..." }` (`"debug": true` devuelve también el contexto, para las evals).
+2. Lee las últimas 8 vueltas de la sesión en `conversaciones` (memoria por `session_id`, el flujo no guarda estado).
+3. `gpt-5.4-mini` clasifica intención (consulta, saludo, despedida, no_autorizada) y cuenta (switch, micuenta, priority, todas, ninguna).
+4. Saludo, despedida y fuera de alcance responden texto fijo. Consulta sin cuenta clara pide aclarar y guarda `pregunta_pendiente`.
+5. Consulta: embedding de la pregunta, búsqueda pgvector filtrada por cuenta y, si es de comisiones, filas de `comisiones`; `gpt-5.4` responde con la URL de origen.
+6. Guarda el turno y responde `{ respuesta, fuentes, intencion, cuenta, session_id }`.
+
+Para activarlo: en n8n crea las credenciales **Neon Postgres** (SSL require) y **OpenAI**, asígnalas a los nodos Postgres, "Embeber pregunta", "Modelo de ruteo" y "Modelo RAG", y publica el flujo. Los modelos se cambian en el nodo "Normalizar entrada".
+
+Prueba rápida:
+
+```bash
+curl -X POST https://<tu-instancia>.app.n8n.cloud/webhook/chat-banamex \
+  -H "Content-Type: application/json" \
+  -d '{"session_id":"prueba-1","mensaje":"¿Qué necesito para abrir una cuenta Switch?"}'
+```
+
+## Chat web (Next.js)
+
+En `web/`: una página con el texto "POC ChatBot" y el chat como popup abajo a la derecha. El navegador llama a `/api/chat`, que reenvía a n8n (la URL del webhook no se expone), limita a 20 mensajes por minuto por IP y oculta el contexto.
+
+```bash
+cd web
+npm install
+cp .env.example .env.local   # pon N8N_WEBHOOK_URL
+npm run dev                  # http://localhost:3000
+```
+
+En Vercel: importa el repo, elige `web` como Root Directory y agrega la variable `N8N_WEBHOOK_URL`.
+
+## Evals
+
+Solo se evalúan las preguntas de Cuentas del golden dataset (ids 5 y 7). La 7 se evalúa en dos turnos: primero el agente debe pedir aclaración y después responder sobre MiCuenta.
+
+```bash
+pip install -r evals/requirements.txt
+python -m evals.preparar_dataset "ruta/a/Hoja de cálculo en Caso práctico.xlsx"   # genera evals/golden_dataset.jsonl
+python -m evals.correr_evals            # juez + RAGAS; --sin-ragas o --sin-db para saltarlos
+```
+
+Necesita en `.env`: `N8N_WEBHOOK_URL`, `ANTHROPIC_API_KEY` (juez Claude Opus 5.5, `MODELO_JUEZ`), `OPENAI_API_KEY` (embeddings de RAGAS) y, opcional, `DATABASE_URL` para guardar en `eval_runs`. El reporte queda en `evals/resultados/` con cada métrica contra los umbrales de `docs/requisitos.md` 10.4.
 
 ## Pruebas
 
