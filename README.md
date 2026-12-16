@@ -23,7 +23,7 @@ Chat web (Next.js en Vercel) --> Webhook n8n Cloud --> GPT-5.4 mini (ruteo) / GP
 | Scraper de las páginas web con chunking por estructura (`ingest/scrape_pages.py`) | Listo, con pruebas |
 | Flujo de n8n | Listo (`n8n/flujo_chat.sdk.ts`), falta conectar credenciales |
 | Chat web en Next.js | Listo (`web/`), falta desplegar en Vercel |
-| Evals (juez + RAGAS) | Pendiente |
+| Evals (juez + RAGAS) | Listo (`evals/`), falta correrlas contra el flujo real |
 
 ## Cómo subir los PDFs a Neon
 
