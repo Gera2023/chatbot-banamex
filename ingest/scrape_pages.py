@@ -38,6 +38,8 @@ CLASE_TITULO = re.compile(r"(__title|__titulo|__nominal)$")
 CLASE_NO_TITULO = re.compile(r"cardTitle|item-title|cmp-card__title|tab-title|containerTitle|hero-page__title")
 CLASE_PREGUNTA = re.compile(r"cmp-preguntas-frecuentes__pregunta$")
 CLASE_CONTACTO = re.compile(r"cmp-preguntas-frecuentes__modulo-titulo$")
+# Bloque de notas legales al pie de la página (no siempre trae marcas "(1)").
+CLASE_LEGALES = re.compile(r"^cmp-legalesseo$")
 # Subtítulos dentro de una sección (p. ej. "En el Plan de Saldo:", "Si eres extranjero").
 CLASE_SUBTITULO = re.compile(r"benefitsmodule__titulo-principal$|contenedor__seccion-subtitle$")
 # Título corto de un elemento de lista, que se une con su descripción.
@@ -153,6 +155,11 @@ class Chunker:
                 self.soltar_prefijo()
                 self.excluida = False
                 self.nueva("Preguntas frecuentes", "faq", subseccion=texto(hijo))
+            elif coincide(hijo, CLASE_LEGALES):
+                self.soltar_prefijo()
+                self.excluida = False
+                self.nueva("Notas legales", "legales")
+                self.recorrer(hijo)
             elif coincide(hijo, CLASE_CONTACTO):
                 self.soltar_prefijo()
                 self.excluida = False
@@ -168,9 +175,24 @@ class Chunker:
                 self.recorrer(hijo)
 
 
+def partir_linea(linea: str, limite: int = MAX_CHARS) -> list[str]:
+    """Parte una línea más larga que el límite en trozos que terminan en fin de oración."""
+    if len(linea) <= limite:
+        return [linea]
+    trozos, actual = [], ""
+    for oracion in re.split(r"(?<=[.;])\s+", linea):
+        if actual and len(actual) + len(oracion) + 1 > limite:
+            trozos.append(actual)
+            actual = ""
+        actual = f"{actual} {oracion}".strip()
+    if actual:
+        trozos.append(actual)
+    return trozos
+
+
 def dividir(lineas: list[str], limite: int = MAX_CHARS) -> list[list[str]]:
     partes, actual, tam = [], [], 0
-    for linea in lineas:
+    for linea in (t for l in lineas for t in partir_linea(l, limite)):
         if actual and tam + len(linea) > limite:
             partes.append(actual)
             actual, tam = [], 0

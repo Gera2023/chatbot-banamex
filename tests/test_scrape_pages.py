@@ -91,3 +91,19 @@ def test_comentarios_y_faq_en_boton():
     req = next(f for f in frags if f["seccion"].startswith("Abre tu cuenta"))
     assert "Monto mínimo de apertura: $1,000. O $0 si recibes tu nómina." in req["texto"]
     assert all("reenviamos" not in f["texto"] for f in frags)
+
+
+def test_legales_al_pie_y_lineas_largas():
+    larga = " ".join(f"Oración número {i} de una nota legal sin marca." for i in range(80))
+    html = f"""<html><body><main>
+    <div class="cmp-preguntas-frecuentes__modulo-titulo">Contacto</div>
+    <p>Llámanos al 55 2262 2570</p>
+    <section class="cmp-legalesseo"><div class="cmp-legalesseo__text"><p>{larga}</p></div></section>
+    </main></body></html>"""
+    from ingest.scrape_pages import fragmentar, MAX_CHARS
+    _, frags = fragmentar(html, "priority", "https://x")
+    contacto = [f for f in frags if f["seccion"] == "Contacto"]
+    legales = [f for f in frags if f["seccion"] == "Notas legales"]
+    assert len(contacto) == 1 and "Oración" not in contacto[0]["texto"]
+    assert len(legales) >= 2
+    assert all(len(f["texto"]) <= MAX_CHARS + 100 for f in legales)
