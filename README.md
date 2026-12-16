@@ -21,7 +21,7 @@ Chat web (Next.js en Vercel) --> Webhook n8n Cloud --> GPT-5.4 mini (ruteo) / GP
 | Extracción de comisiones de PDFs (`ingest/extract_pdfs.py`) | Listo, con pruebas |
 | Carga a Neon con embeddings (`ingest/load_neon.py`) | Listo |
 | Scraper de las páginas web con chunking por estructura (`ingest/scrape_pages.py`) | Listo, con pruebas |
-| Flujo de n8n | Pendiente |
+| Flujo de n8n | Listo (`n8n/flujo_chat.sdk.ts`), falta conectar credenciales |
 | Chat web en Next.js | Pendiente |
 | Evals (juez + RAGAS) | Pendiente |
 
@@ -69,6 +69,27 @@ Para correr el pipeline sin la parte web: `python -m ingest.run_pipeline --sin-w
 
 Para revisar la extracción antes de cargar: `python -m ingest.extract_pdfs` genera
 `data/processed/comisiones.json` y `data/processed/fragmentos_pdf.json`.
+
+## Flujo de n8n
+
+El flujo vive en n8n Cloud ("Chatbot Banamex - cuentas de débito (POC)"); `n8n/flujo_chat.sdk.ts` es su código fuente (n8n Workflow SDK).
+
+1. Webhook `POST /webhook/chat-banamex` con `{ "session_id": "...", "mensaje": "..." }` (`"debug": true` devuelve también el contexto, para las evals).
+2. Lee las últimas 8 vueltas de la sesión en `conversaciones` (memoria por `session_id`, el flujo no guarda estado).
+3. `gpt-5.4-mini` clasifica intención (consulta, saludo, despedida, no_autorizada) y cuenta (switch, micuenta, priority, todas, ninguna).
+4. Saludo, despedida y fuera de alcance responden texto fijo. Consulta sin cuenta clara pide aclarar y guarda `pregunta_pendiente`.
+5. Consulta: embedding de la pregunta, búsqueda pgvector filtrada por cuenta y, si es de comisiones, filas de `comisiones`; `gpt-5.4` responde con la URL de origen.
+6. Guarda el turno y responde `{ respuesta, fuentes, intencion, cuenta, session_id }`.
+
+Para activarlo: en n8n crea las credenciales **Neon Postgres** (SSL require) y **OpenAI**, asígnalas a los nodos Postgres, "Embeber pregunta", "Modelo de ruteo" y "Modelo RAG", y publica el flujo. Los modelos se cambian en el nodo "Normalizar entrada".
+
+Prueba rápida:
+
+```bash
+curl -X POST https://<tu-instancia>.app.n8n.cloud/webhook/chat-banamex \
+  -H "Content-Type: application/json" \
+  -d '{"session_id":"prueba-1","mensaje":"¿Qué necesito para abrir una cuenta Switch?"}'
+```
 
 ## Pruebas
 
