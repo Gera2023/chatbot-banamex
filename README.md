@@ -104,6 +104,18 @@ npm run dev                  # http://localhost:3000
 
 En Vercel: importa el repo, elige `web` como Root Directory y agrega la variable `N8N_WEBHOOK_URL`.
 
+## Evals
+
+Solo se evalúan las preguntas de Cuentas del golden dataset (ids 5 y 7). La 7 se evalúa en dos turnos: primero el agente debe pedir aclaración y después responder sobre MiCuenta.
+
+```bash
+pip install -r evals/requirements.txt
+python -m evals.preparar_dataset "ruta/a/Hoja de cálculo en Caso práctico.xlsx"   # genera evals/golden_dataset.jsonl
+python -m evals.correr_evals            # juez + RAGAS; --sin-ragas o --sin-db para saltarlos
+```
+
+Necesita en `.env`: `N8N_WEBHOOK_URL`, `ANTHROPIC_API_KEY` (juez Claude Opus 5.5, `MODELO_JUEZ`), `OPENAI_API_KEY` (embeddings de RAGAS) y, opcional, `DATABASE_URL` para guardar en `eval_runs`. El reporte queda en `evals/resultados/` con cada métrica contra los umbrales de `docs/requisitos.md` 10.4.
+
 ## Pruebas
 
 ```bash
