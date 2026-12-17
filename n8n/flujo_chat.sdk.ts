@@ -30,6 +30,7 @@ const normalizar = node({
         assignments: [
           { id: 'n1', name: 'session_id', value: expr("{{ String($json.body?.session_id ?? $json.session_id ?? $execution.id).slice(0, 100) }}"), type: 'string' },
           { id: 'n2', name: 'mensaje', value: expr("{{ String($json.body?.mensaje ?? $json.mensaje ?? '').trim().slice(0, 1000) }}"), type: 'string' },
+          { id: 'n8', name: 'inicio_ms', value: expr('{{ Date.now() }}'), type: 'number' },
           { id: 'n3', name: 'debug', value: expr("{{ ($json.body?.debug ?? $json.debug) === true }}"), type: 'boolean' },
           { id: 'n4', name: 'MODELO_RUTEO', value: 'gpt-5.4-mini', type: 'string' },
           { id: 'n5', name: 'MODELO_RAG', value: 'gpt-5.4', type: 'string' },
@@ -41,7 +42,7 @@ const normalizar = node({
     },
     position: [220, 300]
   },
-  output: [{ session_id: 'b6f1c2d4-0000-4000-8000-000000000001', mensaje: '¿Qué necesito para abrir una cuenta Switch?', debug: false, MODELO_RUTEO: 'gpt-5.4-mini', MODELO_RAG: 'gpt-5.4', MODELO_EMBEDDINGS: 'text-embedding-3-small', URLS: { switch: 'https://www.banamex.com/personas/cuentas/cuenta-digital-switch', micuenta: 'https://www.banamex.com/personas/cuentas/micuenta-debito', priority: 'https://www.banamex.com/personas/cuentas/cuenta-priority' } }]
+  output: [{ session_id: 'b6f1c2d4-0000-4000-8000-000000000001', mensaje: '¿Qué necesito para abrir una cuenta Switch?', inicio_ms: 1765900000000, debug: false, MODELO_RUTEO: 'gpt-5.4-mini', MODELO_RAG: 'gpt-5.4', MODELO_EMBEDDINGS: 'text-embedding-3-small', URLS: { switch: 'https://www.banamex.com/personas/cuentas/cuenta-digital-switch', micuenta: 'https://www.banamex.com/personas/cuentas/micuenta-debito', priority: 'https://www.banamex.com/personas/cuentas/cuenta-priority' } }]
 });
 
 const leerHistorial = node({
@@ -427,14 +428,17 @@ const unificar = node({
       assignments: {
         assignments: [
           { id: 'u1', name: 'session_id', value: expr("{{ $('Normalizar entrada').item.json.session_id }}"), type: 'string' },
-          { id: 'u2', name: 'mensaje_usuario', value: expr("{{ $('Normalizar entrada').item.json.mensaje }}"), type: 'string' }
+          { id: 'u2', name: 'mensaje_usuario', value: expr("{{ $('Normalizar entrada').item.json.mensaje }}"), type: 'string' },
+          { id: 'u3', name: 'pregunta_completa', value: expr("{{ $('Decidir ruta').item.json.pregunta_completa }}"), type: 'string' },
+          { id: 'u4', name: 'fuentes_json', value: expr('{{ JSON.stringify($json.fuentes || []) }}'), type: 'string' },
+          { id: 'u5', name: 'latencia_ms', value: expr("{{ Date.now() - $('Normalizar entrada').item.json.inicio_ms }}"), type: 'number' }
         ]
       },
       options: {}
     },
     position: [2700, 300]
   },
-  output: [{ respuesta: 'Hola, soy el asistente virtual de Banamex, ¿en qué puedo ayudarte?', fuentes: [], intencion: 'saludo', cuenta_activa: '', pregunta_pendiente: '', contexto: '', session_id: 'b6f1c2d4-0000-4000-8000-000000000001', mensaje_usuario: 'hola' }]
+  output: [{ respuesta: 'Hola, soy el asistente virtual de Banamex, ¿en qué puedo ayudarte?', fuentes: [], intencion: 'saludo', cuenta_activa: '', pregunta_pendiente: '', contexto: '', session_id: 'b6f1c2d4-0000-4000-8000-000000000001', mensaje_usuario: 'hola', pregunta_completa: 'hola', fuentes_json: '[]', latencia_ms: 1800 }]
 });
 
 const guardar = node({
@@ -445,9 +449,9 @@ const guardar = node({
     onError: 'continueRegularOutput',
     parameters: {
       operation: 'executeQuery',
-      query: "INSERT INTO conversaciones (session_id, rol, mensaje, intencion, cuenta_activa, pregunta_pendiente)\nVALUES ($1, 'usuario', $2, $3, $4, NULL),\n       ($1, 'bot', $5, $3, $4, $6);",
+      query: "INSERT INTO conversaciones (session_id, rol, mensaje, intencion, cuenta_activa, pregunta_pendiente, pregunta_completa, fuentes, contexto, latencia_ms)\nVALUES ($1, 'usuario', $2, $3, $4, NULL, NULL, NULL, NULL, NULL),\n       ($1, 'bot', $5, $3, $4, $6, $7, $8::jsonb, $9, $10::int);",
       options: {
-        queryReplacement: expr("{{ $json.session_id }},{{ $json.mensaje_usuario }},{{ $json.intencion }},{{ $json.cuenta_activa }},{{ $json.respuesta }},{{ $json.pregunta_pendiente }}"),
+        queryReplacement: expr("{{ $json.session_id }},{{ $json.mensaje_usuario }},{{ $json.intencion }},{{ $json.cuenta_activa }},{{ $json.respuesta }},{{ $json.pregunta_pendiente }},{{ $json.pregunta_completa }},{{ $json.fuentes_json }},{{ $json.contexto }},{{ $json.latencia_ms }}"),
         replaceEmptyStrings: true
       }
     },

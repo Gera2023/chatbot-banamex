@@ -116,6 +116,33 @@ python -m evals.correr_evals            # juez + RAGAS; --sin-ragas o --sin-db p
 
 Necesita en `.env`: `N8N_WEBHOOK_URL`, `ANTHROPIC_API_KEY` (juez Claude Opus 5.5, `MODELO_JUEZ`), `OPENAI_API_KEY` (embeddings de RAGAS) y, opcional, `DATABASE_URL` para guardar en `eval_runs`. El reporte queda en `evals/resultados/` con cada métrica contra los umbrales de `docs/requisitos.md` 10.4.
 
+### Evaluar conversaciones reales (offline, por `session_id`)
+
+`evals/evaluar_conversaciones.py` no vuelve a llamar al chatbot: lee de Neon lo que ya se contestó y lo califica.
+
+```bash
+python -m evals.evaluar_conversaciones --migrar                 # una sola vez: agrega columnas en Neon
+python -m evals.evaluar_conversaciones b6f1c2d4-...             # una o varias sesiones
+python -m evals.evaluar_conversaciones --ultimas 10             # las 10 sesiones más recientes
+python -m evals.evaluar_conversaciones <id> --solo-exportar     # solo genera el JSONL
+```
+
+1. Exporta cada conversación a `evals/resultados/conversaciones_<corrida>.jsonl` (pregunta, respuesta,
+   intención, cuenta, fuentes, contexto y latencia de cada turno).
+2. Claude Opus 5.5 califica cada consulta contra el contexto que vio el modelo (exactitud, sin alucinación,
+   URL, tono, si respondió lo que se preguntó) y la conversación completa (aclaración, cuenta correcta,
+   guardrails y si resolvió la duda). Saludo, despedida y fuera de alcance se comparan con el texto fijo.
+3. RAGAS calcula faithfulness y answer relevancy con el contexto guardado. Context precision y recall
+   necesitan respuesta esperada: pásala con `--referencias refs.jsonl`
+   (`{"session_id": "...", "turno": 2, "referencia": "..."}` por línea).
+4. El reporte queda en `evals/resultados/conv_<corrida>.json` y en `eval_runs` con `tipo = 'conversacion'`
+   (una fila por turno y otra con `turno` NULL para la conversación completa).
+
+Opciones: `--sin-ragas`, `--sin-db`, `--desde-jsonl archivo.jsonl` (reevalúa un export sin leer Neon).
+El flujo de n8n guarda `pregunta_completa`, `fuentes`, `contexto` y `latencia_ms` en cada turno del bot; las
+conversaciones anteriores a ese cambio no tienen contexto, así que solo reciben la calificación de la
+conversación completa. Para saber el `session_id` de tu conversación en el chat web: DevTools > Application > Session Storage > `poc-chatbot-session` (o usa `--ultimas`).
+
 ## Pruebas
 
 ```bash

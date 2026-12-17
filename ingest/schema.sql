@@ -68,6 +68,11 @@ CREATE TABLE IF NOT EXISTS conversaciones (
     fecha              TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS conversaciones_sesion ON conversaciones (session_id, fecha);
+-- Datos del turno del bot para evaluar conversaciones offline (evals/evaluar_conversaciones.py).
+ALTER TABLE conversaciones ADD COLUMN IF NOT EXISTS pregunta_completa TEXT;  -- pregunta reescrita por el clasificador
+ALTER TABLE conversaciones ADD COLUMN IF NOT EXISTS fuentes JSONB;           -- URLs citadas en la respuesta
+ALTER TABLE conversaciones ADD COLUMN IF NOT EXISTS contexto TEXT;           -- contexto recuperado que vio el modelo
+ALTER TABLE conversaciones ADD COLUMN IF NOT EXISTS latencia_ms INT;         -- tiempo del flujo de n8n
 
 -- Resultados de cada corrida de evals.
 CREATE TABLE IF NOT EXISTS eval_runs (
@@ -84,3 +89,6 @@ CREATE TABLE IF NOT EXISTS eval_runs (
     latencia_ms   INT,
     costo_usd     NUMERIC(10, 5)
 );
+ALTER TABLE eval_runs ADD COLUMN IF NOT EXISTS tipo TEXT;         -- golden | conversacion
+ALTER TABLE eval_runs ADD COLUMN IF NOT EXISTS session_id TEXT;   -- conversación evaluada (tipo = conversacion)
+ALTER TABLE eval_runs ADD COLUMN IF NOT EXISTS turno INT;         -- número de turno; NULL = calificación de toda la conversación
